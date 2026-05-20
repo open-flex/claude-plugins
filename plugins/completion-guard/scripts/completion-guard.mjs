@@ -24,29 +24,35 @@ const VALID_TASK_STATUSES = new Set([
 const INCOMPLETE_TASK_STATUSES = new Set(["pending", "in_progress"]);
 const CONTEXT_USAGE_THRESHOLD = 0.95;
 const TRANSCRIPT_TAIL_BYTES = 4096;
+const UNKNOWN_SESSION_LOG_NAME = "unknown-session";
+let currentLogSessionId = UNKNOWN_SESSION_LOG_NAME;
 
 function getClaudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
 }
 
-function getLogFilePath() {
-  return join(
-    getClaudeConfigDir(),
-    "plugins",
-    "data",
-    PLUGIN_NAME,
-    "logs",
-    `${PLUGIN_NAME}.log`,
+function getPluginDataDir() {
+  return (
+    process.env.CLAUDE_PLUGIN_DATA ||
+    join(getClaudeConfigDir(), "plugins", "data", PLUGIN_NAME)
   );
+}
+
+function getLogSessionId(details = {}) {
+  const sessionId = details.sessionId ?? details.session_id;
+  return typeof sessionId === "string" && isValidSessionId(sessionId)
+    ? sessionId
+    : currentLogSessionId;
+}
+
+function getLogFilePath(details = {}) {
+  return join(getPluginDataDir(), "logs", `${getLogSessionId(details)}.log`);
 }
 
 function logEvent(stage, details = {}) {
   try {
-    const logFile = getLogFilePath();
-    mkdirSync(
-      join(getClaudeConfigDir(), "plugins", "data", PLUGIN_NAME, "logs"),
-      { recursive: true },
-    );
+    const logFile = getLogFilePath(details);
+    mkdirSync(join(getPluginDataDir(), "logs"), { recursive: true });
     appendFileSync(
       logFile,
       `${JSON.stringify({
@@ -100,8 +106,22 @@ function getSessionId(input) {
   return typeof sessionId === "string" ? sessionId : "";
 }
 
+function getSessionIdFromRawInput(rawInput) {
+  try {
+    return getSessionId(rawInput ? JSON.parse(rawInput) : {});
+  } catch {
+    return "";
+  }
+}
+
 function isValidSessionId(sessionId) {
   return SESSION_ID_PATTERN.test(sessionId);
+}
+
+function setCurrentLogSessionId(sessionId) {
+  currentLogSessionId = isValidSessionId(sessionId)
+    ? sessionId
+    : UNKNOWN_SESSION_LOG_NAME;
 }
 
 function collectContextStrings(input) {
@@ -145,7 +165,7 @@ function matchesAny(text, patterns) {
     return (
       lower.includes(patternLower) ||
       normalized.includes(patternLower) ||
-      compact.includes(patternCompact)
+      (patternCompact.length > 0 && compact.includes(patternCompact))
     );
   });
 }
@@ -451,18 +471,23 @@ function buildBlockReason(tasks) {
 
 async function main() {
   const rawInput = await readStdin();
+  const rawSessionId = getSessionIdFromRawInput(rawInput);
+  setCurrentLogSessionId(rawSessionId);
   let input;
 
-  logEvent("stdin_read", { rawInput });
+  logEvent("stdin_read", { rawInput, sessionId: rawSessionId });
 
   try {
     input = rawInput ? JSON.parse(rawInput) : {};
   } catch {
-    allowStop("invalid_json_allow", { rawInputLength: rawInput.length });
+    allowStop("invalid_json_allow", {
+      rawInputLength: rawInput.length,
+      sessionId: rawSessionId,
+    });
     return;
   }
 
-  logEvent("input_parsed", { input });
+  logEvent("input_parsed", { input, sessionId: rawSessionId });
 
   const sessionId = getSessionId(input);
   logEvent("session_id_resolved", {
