@@ -1,0 +1,27 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "open-flex",
+  "description": "Claude Code plugins maintained by open-flex.",
+  "owner": {
+    "name": "open-flex/claude-plugins",
+    "email": "xinping.wang@hotmail.com"
+  },
+  "plugins": [
+    {
+      "name": "completion-guard",
+      "description": "Prevents Claude Code sessions from stopping while native Tasks are still incomplete.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Wang Xinping",
+        "email": "xinping.wang@hotmail.com"
+      },
+      "source": "./plugins/completion-guard",
+      "category": "productivity",
+      "repository": "https://github.com/open-flex/claude-plugins",
+      "homepage": "https://github.com/open-flex/claude-plugins",
+      "license": "MIT",
+      "tags": ["tasks", "completion", "stop-hook", "productivity"]
+    }
+  ],
+  "version": "1.0.0"
+}
